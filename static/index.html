@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>AI Deepfake Forensic Analyzer</title>
+<meta charset="UTF-8">
+
+<style>
+
+/* ================= BASE ================= */
+body {
+    margin: 0;
+    font-family: "Segoe UI", sans-serif;
+    background: #0a0f14;
+    color: white;
+    overflow-x: hidden;
+}
+
+/* ================= PARTICLE BACKGROUND ================= */
+#particleCanvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: -1;
+}
+
+/* ================= LAYOUT ================= */
+.main-container {
+    width: 1100px;
+    margin: 50px auto;
+}
+
+.header {
+    font-size: 26px;
+    font-weight: 600;
+    margin-bottom: 30px;
+    letter-spacing: 1px;
+}
+
+.content {
+    display: flex;
+    gap: 30px;
+}
+
+/* ================= GLASS PANELS ================= */
+.glass {
+    backdrop-filter: blur(15px);
+    background: rgba(255,255,255,0.05);
+    border-radius: 20px;
+    padding: 30px;
+    border: 1px solid rgba(0,255,255,0.2);
+    box-shadow: 0 0 15px rgba(0,255,255,0.1);
+}
+
+.upload-panel { width: 50%; }
+.analysis-panel { width: 50%; text-align: center; }
+
+/* ================= DROP AREA ================= */
+.drop-area {
+    border: 2px dashed #00ffff;
+    padding: 30px;
+    border-radius: 15px;
+    cursor: pointer;
+    margin-bottom: 15px;
+    transition: 0.3s;
+    text-align: center;
+}
+
+.drop-area.dragover {
+    background: rgba(0,255,255,0.1);
+}
+
+video {
+    width: 100%;
+    border-radius: 10px;
+    margin-top: 10px;
+}
+
+/* ================= SCAN BEAM ================= */
+.video-wrapper {
+    position: relative;
+}
+
+.scan-line {
+    position: absolute;
+    width: 100%;
+    height: 4px;
+    background: linear-gradient(90deg, transparent, #00ffff, transparent);
+    box-shadow: 0 0 20px #00ffff;
+    animation: scan 2s linear infinite;
+    display: none;
+}
+
+@keyframes scan {
+    0% { top: 0; }
+    100% { top: 100%; }
+}
+
+/* ================= BUTTON ================= */
+button {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 8px;
+    background: #00ffff;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:disabled {
+    background: gray;
+}
+
+/* ================= SPINNER ================= */
+.spinner {
+    margin: 20px auto;
+    border: 5px solid rgba(255,255,255,0.2);
+    border-top: 5px solid #00ffff;
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    animation: spin 1s linear infinite;
+    display: none;
+}
+
+@keyframes spin {
+    100% { transform: rotate(360deg); }
+}
+
+/* ================= GAUGE ================= */
+.gauge-section {
+    margin-bottom: 40px;
+}
+
+svg {
+    transform: rotate(-90deg);
+}
+
+.gauge-text {
+    position: relative;
+    top: -110px;
+    font-size: 22px;
+    font-weight: bold;
+}
+
+/* ================= BARS ================= */
+.bar-container {
+    background: rgba(255,255,255,0.1);
+    border-radius: 20px;
+    margin-top: 12px;
+}
+
+.bar {
+    height: 22px;
+    border-radius: 20px;
+    text-align: right;
+    padding-right: 10px;
+    line-height: 22px;
+    transition: width 1s ease;
+}
+
+.fake-bar { background: #ff3b3b; }
+.real-bar { background: #00ff88; }
+
+.result-box {
+    margin-top: 20px;
+    padding: 15px;
+    border-radius: 12px;
+    font-weight: 600;
+}
+
+/* ================= LOG PANEL ================= */
+.log-panel {
+    margin-top: 30px;
+    font-size: 14px;
+    height: 140px;
+    overflow-y: auto;
+    background: rgba(0,0,0,0.4);
+    padding: 15px;
+    border-radius: 12px;
+    font-family: monospace;
+    border: 1px solid rgba(0,255,255,0.2);
+    box-shadow: inset 0 0 15px rgba(0,255,255,0.05);
+}
+
+</style>
+</head>
+
+<body>
+
+<canvas id="particleCanvas"></canvas>
+
+<div class="main-container">
+
+<div class="header">AI Deepfake Forensic Analyzer</div>
+
+<div class="content">
+
+<div class="upload-panel glass">
+
+<div class="drop-area" id="dropArea">
+Drag & Drop Video Here<br><br>or Click to Upload
+<input type="file" id="fileInput" hidden accept="video/*">
+</div>
+
+<div class="video-wrapper">
+<video id="videoPreview" controls style="display:none;"></video>
+<div class="scan-line" id="scanLine"></div>
+</div>
+
+<br>
+<button id="analyzeBtn">Analyze Video</button>
+<div class="spinner" id="spinner"></div>
+
+</div>
+
+<div class="analysis-panel glass">
+
+<div class="gauge-section">
+<svg width="160" height="160">
+<circle cx="80" cy="80" r="65"
+stroke="rgba(255,255,255,0.2)"
+stroke-width="12"
+fill="none"/>
+<circle id="gauge"
+cx="80" cy="80" r="65"
+stroke="#00ffff"
+stroke-width="12"
+fill="none"
+stroke-dasharray="408"
+stroke-dashoffset="408"/>
+</svg>
+<div class="gauge-text" id="gaugeText">0%</div>
+</div>
+
+<div class="bar-container">
+<div id="fakeBar" class="bar fake-bar" style="width:0%">0%</div>
+</div>
+<p>Fake Probability</p>
+
+<div class="bar-container">
+<div id="realBar" class="bar real-bar" style="width:0%">0%</div>
+</div>
+<p>Real Probability</p>
+
+<div class="result-box" id="resultBox"></div>
+
+</div>
+
+</div>
+
+<div class="log-panel glass" id="logPanel">
+System Ready...
+</div>
+
+</div>
+
+<script>
+
+/* ================= PARTICLES ================= */
+const canvas = document.getElementById("particleCanvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let particles = [];
+for (let i = 0; i < 80; i++) {
+    particles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        radius: Math.random() * 2,
+        dx: (Math.random() - 0.5) * 0.5,
+        dy: (Math.random() - 0.5) * 0.5
+    });
+}
+
+function animateParticles() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = "#00ffff";
+    particles.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,p.radius,0,Math.PI*2);
+        ctx.fill();
+        p.x += p.dx;
+        p.y += p.dy;
+        if (p.x < 0 || p.x > canvas.width) p.dx *= -1;
+        if (p.y < 0 || p.y > canvas.height) p.dy *= -1;
+    });
+    requestAnimationFrame(animateParticles);
+}
+animateParticles();
+
+/* ================= UI LOGIC ================= */
+let selectedFile = null;
+
+const dropArea = document.getElementById("dropArea");
+const fileInput = document.getElementById("fileInput");
+const videoPreview = document.getElementById("videoPreview");
+const analyzeBtn = document.getElementById("analyzeBtn");
+const spinner = document.getElementById("spinner");
+const scanLine = document.getElementById("scanLine");
+const logPanel = document.getElementById("logPanel");
+
+/* Logging */
+function addLog(message) {
+    const time = new Date().toLocaleTimeString();
+    logPanel.innerHTML += `<div>[${time}] ${message}</div>`;
+    logPanel.scrollTop = logPanel.scrollHeight;
+}
+
+/* Click Upload */
+dropArea.addEventListener("click", () => fileInput.click());
+
+/* Drag */
+dropArea.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropArea.classList.add("dragover");
+});
+
+dropArea.addEventListener("dragleave", () => {
+    dropArea.classList.remove("dragover");
+});
+
+dropArea.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropArea.classList.remove("dragover");
+    selectedFile = e.dataTransfer.files[0];
+    if (selectedFile) previewVideo(selectedFile);
+});
+
+fileInput.addEventListener("change", (e) => {
+    selectedFile = e.target.files[0];
+    if (selectedFile) previewVideo(selectedFile);
+});
+
+function previewVideo(file) {
+    videoPreview.src = URL.createObjectURL(file);
+    videoPreview.style.display = "block";
+    resetUI();
+}
+
+function resetUI() {
+    document.getElementById("fakeBar").style.width = "0%";
+    document.getElementById("realBar").style.width = "0%";
+    document.getElementById("gauge").style.strokeDashoffset = "408";
+    document.getElementById("gaugeText").innerText = "0%";
+    document.getElementById("resultBox").innerText = "";
+}
+
+/* Analyze */
+analyzeBtn.addEventListener("click", async () => {
+
+    if (!selectedFile) return alert("Upload video first!");
+
+    resetUI();
+    logPanel.innerHTML = "";
+    addLog("Initializing analysis...");
+    addLog("Extracting frames...");
+    addLog("Detecting faces...");
+    addLog("Running neural network...");
+    addLog("Calculating confidence...");
+
+    analyzeBtn.disabled = true;
+    spinner.style.display = "block";
+    scanLine.style.display = "block";
+
+    const formData = new FormData();
+    formData.append("file", selectedFile);
+
+    const response = await fetch("/predict", {
+        method: "POST",
+        body: formData
+    });
+
+    const data = await response.json();
+
+    spinner.style.display = "none";
+    scanLine.style.display = "none";
+    analyzeBtn.disabled = false;
+
+    addLog("Analysis complete.");
+
+    animateResults(data.fake_probability, data.real_probability, data.prediction);
+});
+
+function animateResults(fakeProb, realProb, prediction) {
+
+    document.getElementById("fakeBar").style.width = fakeProb + "%";
+    document.getElementById("realBar").style.width = realProb + "%";
+
+    document.getElementById("fakeBar").innerText = fakeProb + "%";
+    document.getElementById("realBar").innerText = realProb + "%";
+
+    let confidence = Math.max(fakeProb, realProb);
+    let offset = 408 - (confidence/100)*408;
+
+    document.getElementById("gauge").style.strokeDashoffset = offset;
+    document.getElementById("gaugeText").innerText = confidence.toFixed(1) + "%";
+
+    let resultBox = document.getElementById("resultBox");
+    resultBox.innerText = "Final Prediction: " + prediction;
+    resultBox.style.color = prediction === "FAKE" ? "#ff3b3b" : "#00ff88";
+}
+
+</script>
+
+</body>
+</html>
